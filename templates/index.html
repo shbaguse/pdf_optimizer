@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF & Image Resizer — Server Lab Multifab</title>
+<style>
+  :root {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --border:   #2a2d3e;
+    --accent:   #4f8ef7;
+    --accent2:  #7c6af7;
+    --success:  #34d399;
+    --error:    #f87171;
+    --warning:  #fbbf24;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --radius:   10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .header-icon { font-size: 22px; }
+  .header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+  .header small { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .privacy-badge {
+    margin-left: auto;
+    background: rgba(52,211,153,0.12);
+    border: 1px solid rgba(52,211,153,0.3);
+    color: var(--success);
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+
+  /* Layout */
+  .container { max-width: 820px; margin: 0 auto; padding: 28px 20px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; }
+  .tab {
+    padding: 8px 20px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all .2s;
+  }
+  .tab.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .tab:hover:not(.active) { border-color: var(--accent); color: var(--text); }
+
+  /* Panel */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Drop Zone */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    background: var(--surface);
+    position: relative;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.06);
+  }
+  .dropzone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .dropzone-icon { font-size: 36px; margin-bottom: 10px; }
+  .dropzone-text { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .dropzone-text strong { color: var(--text); }
+  .file-selected {
+    display: none;
+    margin-top: 10px;
+    background: rgba(79,142,247,0.1);
+    border: 1px solid rgba(79,142,247,0.3);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--accent);
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Options Grid */
+  .options-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 16px 0;
+  }
+  .option-group { display: flex; flex-direction: column; gap: 6px; }
+  .option-group.full { grid-column: 1 / -1; }
+  label { font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+  select, input[type=number], input[type=text] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 8px 10px;
+    font-size: 13px;
+    width: 100%;
+    transition: border-color .2s;
+  }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+
+  /* Toggle Switch */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+  }
+  .toggle-label { font-size: 13px; }
+  .toggle-sub   { font-size: 11px; color: var(--muted); }
+  .toggle {
+    position: relative; width: 38px; height: 20px; flex-shrink: 0;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0;
+    background: var(--border); border-radius: 20px; cursor: pointer; transition: .2s;
+  }
+  .slider:before {
+    content: ''; position: absolute;
+    width: 14px; height: 14px;
+    left: 3px; top: 3px;
+    background: white; border-radius: 50%; transition: .2s;
+  }
+  input:checked + .slider { background: var(--accent); }
+  input:checked + .slider:before { transform: translateX(18px); }
+
+  /* Quality Slider */
+  .quality-wrap { display: flex; align-items: center; gap: 10px; }
+  .quality-wrap input[type=range] {
+    flex: 1; accent-color: var(--accent); height: 4px; cursor: pointer;
+    background: transparent; border: none; padding: 0;
+  }
+  .quality-val {
+    width: 36px; text-align: center;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 4px; padding: 2px 4px; font-size: 13px;
+  }
+
+  /* Divider */
+  .section-title {
+    font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; margin: 16px 0 8px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  /* Action Button */
+  .btn-process {
+    width: 100%;
+    padding: 12px;
+    border-radius: var(--radius);
+    border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .2s, transform .1s;
+    margin-top: 16px;
+  }
+  .btn-process:hover:not(:disabled) { opacity: 0.9; }
+  .btn-process:active:not(:disabled) { transform: scale(0.99); }
+  .btn-process:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Progress */
+  .progress-wrap { display: none; margin-top: 14px; }
+  .progress-bar {
+    height: 4px; background: var(--border); border-radius: 4px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 4px;
+    transition: width .3s;
+    animation: shimmer 1.5s infinite;
+  }
+  @keyframes shimmer {
+    0%   { opacity: 1; }
+    50%  { opacity: 0.6; }
+    100% { opacity: 1; }
+  }
+  .progress-text { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* Result Card */
+  .result-card {
+    display: none;
+    margin-top: 16px;
+    background: rgba(52,211,153,0.06);
+    border: 1px solid rgba(52,211,153,0.25);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .result-card.error {
+    background: rgba(248,113,113,0.06);
+    border-color: rgba(248,113,113,0.25);
+  }
+  .result-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .result-icon { font-size: 18px; }
+  .result-title { font-weight: 600; font-size: 14px; }
+  .result-stats {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; margin-bottom: 14px;
+  }
+  .stat-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; text-align: center;
+  }
+  .stat-val { font-size: 15px; font-weight: 700; color: var(--success); }
+  .stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; }
+  .btn-download {
+    width: 100%; padding: 10px;
+    border-radius: 6px; border: none;
+    background: var(--success); color: #0f1117;
+    font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: opacity .2s;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-download:hover { opacity: 0.85; }
+  .ttl-notice {
+    text-align: center; font-size: 11px; color: var(--muted); margin-top: 8px;
+  }
+  #ttl-countdown { color: var(--warning); font-weight: 600; }
+
+  /* Error */
+  .error-msg { color: var(--error); font-size: 13px; }
+
+  /* Info box */
+  .info-box {
+    background: rgba(79,142,247,0.06);
+    border: 1px solid rgba(79,142,247,0.2);
+    border-radius: 6px; padding: 10px 14px;
+    font-size: 12px; color: var(--muted);
+    margin-top: 8px; line-height: 1.6;
+  }
+  .info-box strong { color: var(--text); }
+
+  @media (max-width: 540px) {
+    .options-grid { grid-template-columns: 1fr; }
+    .result-stats { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span class="header-icon">🗜️</span>
+  <h1>PDF & Image Resizer <small>— Server Lab Multifab</small></h1>
+  <span class="privacy-badge">🔒 Auto-delete 15 mnt</span>
+</div>
+
+<div class="container">
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('pdf')">📄 PDF Resize</button>
+    <button class="tab" onclick="switchTab('image')">🖼️ Image Resize</button>
+    <button class="tab" onclick="switchTab('convert')">🔄 Convert to PDF</button>
+    <button class="tab" onclick="switchTab('camera')">📷 Scan Kamera</button>
+  </div>
+
+  <!-- ===== PDF PANEL ===== -->
+  <div id="panel-pdf" class="panel active">
+
+    <!-- Dropzone -->
+    <div class="dropzone" id="pdf-dropzone">
+      <input type="file" id="pdf-file" accept=".pdf" onchange="onPdfFile(this)">
+      <div class="dropzone-icon">📄</div>
+      <div><strong>Klik atau drag PDF ke sini</strong></div>
+      <div class="dropzone-text">Maksimal 100 MB · Hanya file .pdf</div>
+    </div>
+    <div class="file-selected" id="pdf-file-info">
+      <span>📎</span><span id="pdf-file-name"></span><span id="pdf-file-size" style="color:var(--muted)"></span>
+    </div>
+
+    <div class="section-title">Opsi Ukuran Kertas</div>
+
+    <div class="options-grid">
+      <div class="option-group">
+        <label>Target Kertas</label>
+        <select id="pdf-paper">
+          <option value="a3">A3 (297 × 420 mm)</option>
+          <option value="a4" selected>A4 (210 × 297 mm)</option>
+          <option value="a5">A5 (148 × 210 mm)</option>
+          <option value="a6">A6 (105 × 148 mm)</option>
+          <option value="f4">F4 (215.9 × 330 mm)</option>
+          <option value="letter">Letter (216 × 279 mm)</option>
+          <option value="legal">Legal (216 × 356 mm)</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>Orientasi</label>
+        <select id="pdf-orientation">
+          <option value="portrait">Portrait (tegak)</option>
+          <option value="landscape">Landscape (tidur)</option>
+        </select>
+      </div>
+      <div class="option-group full">
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-label">Scale Konten (Shrink to Fit)</div>
+            <div class="toggle-sub">Teks & gambar ikut mengecil proporsional — <strong>direkomendasikan</strong></div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="pdf-scale" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-box">
+      💡 Menggunakan <strong>Ghostscript</strong> dengan flag <code>-dPDFFitPage</code> — sama persis seperti resize via terminal Linux.
+      Konten <strong>ikut mengecil proporsional</strong>, bukan sekadar kompresi kualitas. Hasilnya lebih kecil dan tetap tajam.
+    </div>
+
+    <button class="btn-process" id="pdf-btn" onclick="processPdf()" disabled>Proses & Download PDF</button>
+
+    <div class="progress-wrap" id="pdf-progress">
+      <div class="progress-bar"><div class="progress-fill" id="pdf-progress-fill"></div></div>
+      <div class="progress-text" id="pdf-progress-text">Memproses via Ghostscript…</div>
+    </div>
+
+    <div class="result-card" id="pdf-result">
+      <div class="result-header">
+        <span class="result-icon">✅</span>
+        <span class="result-title">Selesai</span>
+      </div>
+      <div class="result-stats">
+        <div class="stat-box"><div class="stat-val" id="pdf-orig-size">-</div><div class="stat-lbl">Ukuran Asli</div></div>
+        <div class="stat-box"><div class="stat-val" id="pdf-new-size">-</div><div class="stat-lbl">Ukuran Baru</div></div>
+        <div class="stat-box"><div class="stat-val" id="pdf-reduction">-</div><div class="stat-lbl">Pengurangan</div></div>
+      </div>
+      <button class="btn-download" id="pdf-dl-btn" onclick="downloadFile('pdf')">⬇ Download PDF</button>
+      <div class="ttl-notice">File otomatis terhapus dalam <span id="ttl-countdown-pdf">15:00</span></div>
+    </div>
+
+    <div class="result-card error" id="pdf-error" style="display:none">
+      <div class="result-header"><span class="result-icon">❌</span><span class="result-title">Gagal</span></div>
+      <div class="error-msg" id="pdf-error-msg"></div>
+    </div>
+  </div>
+
+  <!-- ===== IMAGE PANEL ===== -->
+  <div id="panel-image" class="panel">
+
+    <div class="dropzone" id="img-dropzone">
+      <input type="file" id="img-file" accept="image/*" onchange="onImgFile(this)">
+      <div class="dropzone-icon">🖼️</div>
+      <div><strong>Klik atau drag gambar ke sini</strong></div>
+      <div class="dropzone-text">JPG, PNG, WebP, BMP, TIFF · Maksimal 100 MB</div>
+    </div>
+    <div class="file-selected" id="img-file-info">
+      <span>📎</span><span id="img-file-name"></span><span id="img-file-size" style="color:var(--muted)"></span>
+    </div>
+
+    <div class="section-title">Opsi Dimensi</div>
+
+    <!-- Mode selector -->
+    <div class="options-grid" style="grid-template-columns:1fr 1fr 1fr; margin-bottom:8px;">
+      <button class="tab active" id="mode-custom" onclick="setImgMode('custom')" style="font-size:12px;padding:6px">Custom (px)</button>
+      <button class="tab" id="mode-preset" onclick="setImgMode('preset')" style="font-size:12px;padding:6px">Preset</button>
+      <button class="tab" id="mode-scale" onclick="setImgMode('scale')" style="font-size:12px;padding:6px">Scale %</button>
+    </div>
+
+    <!-- Custom mode -->
+    <div id="img-mode-custom">
+      <div class="options-grid">
+        <div class="option-group">
+          <label>Lebar (px)</label>
+          <input type="number" id="img-width" placeholder="misal 1920" min="1" max="10000">
+        </div>
+        <div class="option-group">
+          <label>Tinggi (px)</label>
+          <input type="number" id="img-height" placeholder="misal 1080" min="1" max="10000">
+        </div>
+        <div class="option-group full">
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-label">Pertahankan Proporsi Asli</div>
+              <div class="toggle-sub">Isi salah satu dimensi, dimensi lain dihitung otomatis</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="img-aspect" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Preset mode -->
+    <div id="img-mode-preset" style="display:none">
+      <div class="option-group">
+        <label>Pilih Preset</label>
+        <select id="img-preset">
+          <option value="instagram_square">Instagram Square (1080×1080)</option>
+          <option value="instagram_portrait">Instagram Portrait (1080×1350)</option>
+          <option value="instagram_landscape">Instagram Landscape (1080×566)</option>
+          <option value="linkedin_post">LinkedIn Post (1200×627)</option>
+          <option value="foto_3x4_300dpi">Foto 3×4 @ 300dpi (354×472)</option>
+          <option value="foto_4x6_300dpi">Foto 4×6 @ 300dpi (1200×1800)</option>
+          <option value="a4_72dpi">A4 @ 72 dpi (595×842)</option>
+          <option value="a4_150dpi">A4 @ 150 dpi (1240×1754)</option>
+          <option value="a4_300dpi">A4 @ 300 dpi (2480×3508)</option>
+          <option value="a5_150dpi">A5 @ 150 dpi (874×1240)</option>
+          <option value="a5_300dpi">A5 @ 300 dpi (1748×2480)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Scale mode -->
+    <div id="img-mode-scale" style="display:none">
+      <div class="option-group">
+        <label>Persentase Skala</label>
+        <div class="quality-wrap">
+          <input type="range" id="img-scale-pct" min="5" max="200" value="50"
+                 oninput="document.getElementById('img-scale-val').textContent=this.value+'%'">
+          <span class="quality-val" id="img-scale-val">50%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title">Opsi Output</div>
+
+    <div class="options-grid">
+      <div class="option-group">
+        <label>Format Output</label>
+        <select id="img-format">
+          <option value="jpg">JPG (lebih kecil)</option>
+          <option value="png">PNG (transparan)</option>
+          <option value="webp">WebP (modern)</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>DPI (opsional)</label>
+        <input type="number" id="img-dpi" placeholder="misal 300" min="72" max="1200">
+      </div>
+      <div class="option-group full">
+        <label>Kualitas: <span id="img-quality-val">85</span>%</label>
+        <div class="quality-wrap">
+          <input type="range" id="img-quality" min="1" max="100" value="85"
+                 oninput="document.getElementById('img-quality-val').textContent=this.value">
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-process" id="img-btn" onclick="processImage()" disabled>Proses & Download Gambar</button>
+
+    <div class="progress-wrap" id="img-progress">
+      <div class="progress-bar"><div class="progress-fill" id="img-progress-fill"></div></div>
+      <div class="progress-text">Memproses…</div>
+    </div>
+
+    <div class="result-card" id="img-result">
+      <div class="result-header">
+        <span class="result-icon">✅</span>
+        <span class="result-title">Selesai</span>
+      </div>
+      <div class="result-stats">
+        <div class="stat-box"><div class="stat-val" id="img-orig-dim">-</div><div class="stat-lbl">Dimensi Asli</div></div>
+        <div class="stat-box"><div class="stat-val" id="img-new-dim">-</div><div class="stat-lbl">Dimensi Baru</div></div>
+        <div class="stat-box"><div class="stat-val" id="img-reduction">-</div><div class="stat-lbl">Pengurangan</div></div>
+      </div>
+      <button class="btn-download" id="img-dl-btn" onclick="downloadFile('image')">⬇ Download Gambar</button>
+      <div class="ttl-notice">File otomatis terhapus dalam <span id="ttl-countdown-img">15:00</span></div>
+    </div>
+
+    <div class="result-card error" id="img-error" style="display:none">
+      <div class="result-header"><span class="result-icon">❌</span><span class="result-title">Gagal</span></div>
+      <div class="error-msg" id="img-error-msg"></div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ─── State ───────────────────────────────────────────────
+let pdfResult   = null;
+let imageResult = null;
+let imgMode     = 'custom';
+let ttlTimer    = null;
+
+// ─── Tab ─────────────────────────────────────────────────
+function switchTab(t) {
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(el => el.classList.remove('active'));
+  document.getElementById('panel-' + t).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+// ─── Drag & Drop ─────────────────────────────────────────
+['pdf-dropzone','img-dropzone'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragover'); });
+  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (!files.length) return;
+    if (id === 'pdf-dropzone') {
+      document.getElementById('pdf-file').files = files;
+      onPdfFile(document.getElementById('pdf-file'));
+    } else {
+      document.getElementById('img-file').files = files;
+      onImgFile(document.getElementById('img-file'));
+    }
+  });
+});
+
+// ─── File Handlers ────────────────────────────────────────
+function onPdfFile(input) {
+  const f = input.files[0]; if (!f) return;
+  document.getElementById('pdf-file-name').textContent = f.name;
+  document.getElementById('pdf-file-size').textContent = ' · ' + formatBytes(f.size);
+  const info = document.getElementById('pdf-file-info');
+  info.style.display = 'flex';
+  document.getElementById('pdf-btn').disabled = false;
+  resetResult('pdf');
+}
+
+function onImgFile(input) {
+  const f = input.files[0]; if (!f) return;
+  document.getElementById('img-file-name').textContent = f.name;
+  document.getElementById('img-file-size').textContent = ' · ' + formatBytes(f.size);
+  const info = document.getElementById('img-file-info');
+  info.style.display = 'flex';
+  document.getElementById('img-btn').disabled = false;
+  resetResult('image');
+}
+
+// ─── Image Mode ───────────────────────────────────────────
+function setImgMode(mode) {
+  imgMode = mode;
+  ['custom','preset','scale'].forEach(m => {
+    document.getElementById('img-mode-' + m).style.display = m === mode ? '' : 'none';
+    document.getElementById('mode-' + m).classList.toggle('active', m === mode);
+  });
+}
+
+// ─── Process PDF ──────────────────────────────────────────
+async function processPdf() {
+  const fileInput = document.getElementById('pdf-file');
+  if (!fileInput.files[0]) return;
+
+  resetResult('pdf');
+  showProgress('pdf');
+
+  const fd = new FormData();
+  fd.append('file',          fileInput.files[0]);
+  fd.append('paper_size',    document.getElementById('pdf-paper').value);
+  fd.append('orientation',   document.getElementById('pdf-orientation').value);
+  fd.append('scale_content', document.getElementById('pdf-scale').checked);
+
+  try {
+    animateProgress('pdf-progress-fill');
+    const resp = await fetch('/api/pdf/resize', { method: 'POST', body: fd });
+    const data = await resp.json();
+    hideProgress('pdf');
+
+    if (!resp.ok) {
+      showError('pdf', data.detail || 'Error tidak diketahui');
+      return;
+    }
+
+    pdfResult = data;
+    document.getElementById('pdf-orig-size').textContent = formatBytes(data.original_bytes);
+    document.getElementById('pdf-new-size').textContent  = formatBytes(data.result_bytes);
+    document.getElementById('pdf-reduction').textContent = data.reduction_pct + '%';
+    document.getElementById('pdf-result').style.display  = 'block';
+    startTTL('pdf');
+
+  } catch (e) {
+    hideProgress('pdf');
+    showError('pdf', 'Koneksi gagal: ' + e.message);
+  }
+}
+
+// ─── Process Image ────────────────────────────────────────
+async function processImage() {
+  const fileInput = document.getElementById('img-file');
+  if (!fileInput.files[0]) return;
+
+  resetResult('image');
+  showProgress('img');
+
+  const fd = new FormData();
+  fd.append('file',            fileInput.files[0]);
+  fd.append('output_format',   document.getElementById('img-format').value);
+  fd.append('quality',         document.getElementById('img-quality').value);
+
+  const dpi = document.getElementById('img-dpi').value;
+  if (dpi) fd.append('dpi', dpi);
+
+  if (imgMode === 'custom') {
+    const w = document.getElementById('img-width').value;
+    const h = document.getElementById('img-height').value;
+    if (w) fd.append('width', w);
+    if (h) fd.append('height', h);
+    fd.append('maintain_aspect', document.getElementById('img-aspect').checked);
+  } else if (imgMode === 'preset') {
+    fd.append('preset', document.getElementById('img-preset').value);
+  } else if (imgMode === 'scale') {
+    // Scale % → kirim sebagai width/height berdasarkan gambar asli
+    // Kita biarkan backend handle via width saja dengan maintain_aspect
+    // Sebenarnya kita perlu baca dimensi dulu — workaround: baca via Image() JS
+    await applyScaleMode(fd);
+  }
+
+  try {
+    animateProgress('img-progress-fill');
+    const resp = await fetch('/api/image/resize', { method: 'POST', body: fd });
+    const data = await resp.json();
+    hideProgress('img');
+
+    if (!resp.ok) {
+      showError('image', data.detail || 'Error tidak diketahui');
+      return;
+    }
+
+    imageResult = data;
+    document.getElementById('img-orig-dim').textContent  = data.original_size;
+    document.getElementById('img-new-dim').textContent   = data.result_size;
+    document.getElementById('img-reduction').textContent = data.reduction_pct + '%';
+    document.getElementById('img-result').style.display  = 'block';
+    startTTL('img');
+
+  } catch (e) {
+    hideProgress('img');
+    showError('image', 'Koneksi gagal: ' + e.message);
+  }
+}
+
+async function applyScaleMode(fd) {
+  return new Promise(resolve => {
+    const file = document.getElementById('img-file').files[0];
+    const pct  = parseInt(document.getElementById('img-scale-pct').value) / 100;
+    const url  = URL.createObjectURL(file);
+    const img  = new Image();
+    img.onload = () => {
+      fd.append('width',  Math.round(img.naturalWidth  * pct));
+      fd.append('height', Math.round(img.naturalHeight * pct));
+      fd.append('maintain_aspect', false);
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    img.src = url;
+  });
+}
+
+// ─── Download ─────────────────────────────────────────────
+function downloadFile(type) {
+  const r = type === 'pdf' ? pdfResult : imageResult;
+  if (!r) return;
+  const url = r.download_url + '?delete_after=true';
+  const a = document.createElement('a');
+  a.href = url; a.download = r.filename; a.click();
+}
+
+// ─── TTL Countdown ────────────────────────────────────────
+function startTTL(type) {
+  let secs = 15 * 60;
+  const id = type === 'pdf' ? 'ttl-countdown-pdf' : 'ttl-countdown-img';
+  if (ttlTimer) clearInterval(ttlTimer);
+  ttlTimer = setInterval(() => {
+    secs--;
+    if (secs <= 0) {
+      clearInterval(ttlTimer);
+      document.getElementById(id).textContent = 'Expired';
+      return;
+    }
+    const m = String(Math.floor(secs/60)).padStart(2,'0');
+    const s = String(secs % 60).padStart(2,'0');
+    document.getElementById(id).textContent = m + ':' + s;
+  }, 1000);
+}
+
+// ─── Helpers ──────────────────────────────────────────────
+function formatBytes(b) {
+  if (b < 1024)        return b + ' B';
+  if (b < 1024*1024)   return (b/1024).toFixed(1) + ' KB';
+  return (b/1024/1024).toFixed(2) + ' MB';
+}
+
+function showProgress(prefix) {
+  document.getElementById(prefix+'-progress').style.display = 'block';
+  document.getElementById(prefix+'-btn').disabled = true;
+}
+function hideProgress(prefix) {
+  const el = document.getElementById(prefix+'-progress');
+  if (el) el.style.display = 'none';
+  document.getElementById(prefix+'-btn').disabled = false;
+  // Stop animation
+  const fill = document.getElementById(prefix+'-progress-fill');
+  if (fill) fill.style.width = '100%';
+}
+function animateProgress(fillId) {
+  let w = 0;
+  const fill = document.getElementById(fillId);
+  const t = setInterval(() => {
+    w = Math.min(w + Math.random()*8, 90);
+    fill.style.width = w + '%';
+    if (w >= 90) clearInterval(t);
+  }, 300);
+}
+function resetResult(type) {
+  if (type === 'pdf') {
+    document.getElementById('pdf-result').style.display = 'none';
+    document.getElementById('pdf-error').style.display  = 'none';
+  } else {
+    document.getElementById('img-result').style.display = 'none';
+    document.getElementById('img-error').style.display  = 'none';
+  }
+}
+function showError(type, msg) {
+  if (type === 'pdf') {
+    document.getElementById('pdf-error-msg').textContent = msg;
+    document.getElementById('pdf-error').style.display   = 'block';
+  } else {
+    document.getElementById('img-error-msg').textContent = msg;
+    document.getElementById('img-error').style.display   = 'block';
+  }
+}
+</script>
+</body>
+</html>
+<!-- PATCH: Convert to PDF Panel -->
+<script>
+// Inject panel HTML sebelum /container
+(function() {
+  var container = document.querySelector('.container');
+  var panelHtml = `
+  <div id="panel-convert" class="panel">
+    <div class="dropzone" id="conv-dropzone">
+      <input type="file" id="conv-file" multiple accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp" onchange="onConvFile(this)">
+      <div class="dropzone-icon">🔄</div>
+      <div><strong>Klik atau drag file ke sini</strong></div>
+      <div class="dropzone-text">Gambar (JPG/PNG/WebP) atau Dokumen Office (DOCX/XLSX/PPTX)</div>
+      <div class="dropzone-text" style="margin-top:4px">Gambar: bisa multi-file → digabung jadi 1 PDF</div>
+    </div>
+    <div class="file-selected" id="conv-file-info" style="display:none">
+      <span>📎</span><span id="conv-file-name"></span><span id="conv-file-size" style="color:var(--muted)"></span>
+    </div>
+
+    <div class="info-box" style="margin-top:12px">
+      💡 <strong>Gambar</strong> diproses via Pillow — bisa upload beberapa sekaligus, hasilnya 1 PDF multi-halaman.<br>
+      📄 <strong>Dokumen Office</strong> diproses via LibreOffice headless — layout dipertahankan semaksimal mungkin.
+    </div>
+
+    <button class="btn-process" id="conv-btn" onclick="processConvert()" disabled>🔄 Convert ke PDF</button>
+
+    <div class="progress-wrap" id="conv-progress">
+      <div class="progress-bar"><div class="progress-fill" id="conv-progress-fill"></div></div>
+      <div class="progress-text" id="conv-progress-text">Mengkonversi...</div>
+    </div>
+
+    <div class="result-card" id="conv-result" style="display:none">
+      <div class="result-header">
+        <span class="result-icon">✅</span>
+        <span class="result-title">Konversi Selesai</span>
+      </div>
+      <div class="result-stats">
+        <div class="stat-box"><div class="stat-val" id="conv-input-count">-</div><div class="stat-lbl">File Input</div></div>
+        <div class="stat-box"><div class="stat-val" id="conv-orig-size">-</div><div class="stat-lbl">Ukuran Input</div></div>
+        <div class="stat-box"><div class="stat-val" id="conv-result-size">-</div><div class="stat-lbl">Ukuran PDF</div></div>
+      </div>
+      <button class="btn-download" id="conv-dl-btn" onclick="downloadFile('convert')">⬇ Download PDF</button>
+      <div class="ttl-notice">File otomatis terhapus dalam <span id="ttl-countdown-conv">15:00</span></div>
+    </div>
+
+    <div class="result-card error" id="conv-error" style="display:none">
+      <div class="result-header"><span class="result-icon">❌</span><span class="result-title">Gagal</span></div>
+      <div class="error-msg" id="conv-error-msg"></div>
+    </div>
+  </div>`;
+
+  // Insert sebelum /container
+  var closing = container.querySelector('#panel-image');
+  if (closing) {
+    closing.insertAdjacentHTML('afterend', panelHtml);
+  } else {
+    container.insertAdjacentHTML('beforeend', panelHtml);
+  }
+
+  // Setup drag & drop untuk conv-dropzone
+  var dz = document.getElementById('conv-dropzone');
+  dz.addEventListener('dragover', function(e) { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', function() { dz.classList.remove('dragover'); });
+  dz.addEventListener('drop', function(e) {
+    e.preventDefault(); dz.classList.remove('dragover');
+    var fi = document.getElementById('conv-file');
+    fi.files = e.dataTransfer.files;
+    onConvFile(fi);
+  });
+})();
+
+// ─── Convert File Handler ─────────────────────────────────
+var convertResult = null;
+
+function onConvFile(input) {
+  var files = input.files;
+  if (!files.length) return;
+  var names = Array.from(files).map(function(f) { return f.name; }).join(', ');
+  var total = Array.from(files).reduce(function(s, f) { return s + f.size; }, 0);
+  document.getElementById('conv-file-name').textContent = names;
+  document.getElementById('conv-file-size').textContent = ' · ' + formatBytes(total);
+  document.getElementById('conv-file-info').style.display = 'flex';
+  document.getElementById('conv-btn').disabled = false;
+  document.getElementById('conv-result').style.display = 'none';
+  document.getElementById('conv-error').style.display = 'none';
+}
+
+async function processConvert() {
+  var fileInput = document.getElementById('conv-file');
+  if (!fileInput.files.length) return;
+
+  document.getElementById('conv-result').style.display = 'none';
+  document.getElementById('conv-error').style.display = 'none';
+  document.getElementById('conv-progress').style.display = 'block';
+  document.getElementById('conv-btn').disabled = true;
+
+  var fd = new FormData();
+  Array.from(fileInput.files).forEach(function(f) {
+    fd.append('files', f);
+  });
+
+  try {
+    animateProgress('conv-progress-fill');
+    var resp = await fetch('/api/convert/to-pdf', { method: 'POST', body: fd });
+    var data = await resp.json();
+    document.getElementById('conv-progress').style.display = 'none';
+    document.getElementById('conv-btn').disabled = false;
+
+    if (!resp.ok) {
+      document.getElementById('conv-error-msg').textContent = data.detail || 'Error tidak diketahui';
+      document.getElementById('conv-error').style.display = 'block';
+      return;
+    }
+
+    convertResult = data;
+    document.getElementById('conv-input-count').textContent = data.input_files + ' file';
+    document.getElementById('conv-orig-size').textContent = formatBytes(data.original_bytes);
+    document.getElementById('conv-result-size').textContent = formatBytes(data.result_bytes);
+    document.getElementById('conv-result').style.display = 'block';
+    startTTLConv();
+
+  } catch(e) {
+    document.getElementById('conv-progress').style.display = 'none';
+    document.getElementById('conv-btn').disabled = false;
+    document.getElementById('conv-error-msg').textContent = 'Koneksi gagal: ' + e.message;
+    document.getElementById('conv-error').style.display = 'block';
+  }
+}
+
+function startTTLConv() {
+  var secs = 15 * 60;
+  var id = 'ttl-countdown-conv';
+  var t = setInterval(function() {
+    secs--;
+    if (secs <= 0) { clearInterval(t); document.getElementById(id).textContent = 'Expired'; return; }
+    var m = String(Math.floor(secs/60)).padStart(2,'0');
+    var s = String(secs%60).padStart(2,'0');
+    document.getElementById(id).textContent = m+':'+s;
+  }, 1000);
+}
+
+// Patch downloadFile untuk support convert
+var _origDownload = downloadFile;
+downloadFile = function(type) {
+  if (type === 'convert') {
+    if (!convertResult) return;
+    var url = convertResult.download_url + '?delete_after=true';
+    var a = document.createElement('a');
+    a.href = url; a.download = convertResult.filename; a.click();
+    return;
+  }
+  _origDownload(type);
+};
+</script>
+<!-- PATCH: Camera to PDF Panel -->
+<script>
+(function() {
+  var container = document.querySelector('.container');
+  var panelHtml = `
+  <div id="panel-camera" class="panel">
+    <div class="info-box" id="cam-https-warning" style="display:none; background:rgba(248,113,113,0.08); border-color:rgba(248,113,113,0.3); color:var(--error)">
+      ⚠️ Kamera butuh koneksi HTTPS (atau localhost). Akses halaman ini via HTTPS untuk pakai fitur scan.
+    </div>
+
+    <div id="cam-start-wrap" style="text-align:center; padding:24px 0">
+      <div class="dropzone-icon">📷</div>
+      <div class="dropzone-text" style="margin-bottom:14px">Scan dokumen langsung dari kamera HP/laptop</div>
+      <button class="btn-process" id="cam-start-btn" onclick="startCamera()" style="width:auto; padding:10px 24px">Mulai Kamera</button>
+    </div>
+
+    <div id="cam-live-wrap" style="display:none">
+      <div class="toggle-row" style="margin-bottom:12px">
+        <div>
+          <div class="toggle-label">Multi-halaman</div>
+          <div class="toggle-sub">Aktifkan kalau dokumen lebih dari 1 halaman. Kalau off, 1 foto langsung jadi PDF otomatis.</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="cam-multi-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="option-group" style="margin-bottom:12px">
+        <label>Mode Scan</label>
+        <select id="cam-scan-mode">
+          <option value="color" selected>Warna (auto-crop & luruskan)</option>
+          <option value="bw">Hitam-Putih (tajam ala scanner)</option>
+        </select>
+      </div>
+
+      <div style="position:relative; border-radius:var(--radius); overflow:hidden; background:#000">
+        <video id="cam-video" autoplay playsinline style="width:100%; display:block; max-height:60vh; object-fit:contain"></video>
+      </div>
+      <canvas id="cam-canvas" style="display:none"></canvas>
+
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <button class="btn-process" id="cam-capture-btn" onclick="capturePage()" style="margin-top:0">📸 Ambil Foto</button>
+        <button class="btn-process" onclick="switchCamera()" style="margin-top:0; width:auto; padding:0 16px; background:var(--surface); border:1px solid var(--border)">🔄</button>
+        <button class="btn-process" onclick="stopCamera()" style="margin-top:0; width:auto; padding:0 16px; background:var(--surface); border:1px solid var(--border)">✕ Tutup</button>
+      </div>
+    </div>
+
+    <div id="cam-pages-wrap" style="display:none; margin-top:16px">
+      <div class="section-title">Halaman Ter-scan (<span id="cam-page-count">0</span>)</div>
+      <div id="cam-thumbs" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px"></div>
+
+      <div style="display:flex; gap:8px">
+        <button class="btn-process" id="cam-generate-btn" onclick="generateCameraPdf()" style="margin-top:0">📄 Generate PDF</button>
+        <button class="btn-process" onclick="clearCameraPages()" style="margin-top:0; width:auto; padding:0 16px; background:var(--surface); border:1px solid var(--border)">🗑️ Hapus Semua</button>
+      </div>
+    </div>
+
+    <div class="progress-wrap" id="cam-progress">
+      <div class="progress-bar"><div class="progress-fill" id="cam-progress-fill"></div></div>
+      <div class="progress-text">Menggabungkan jadi PDF...</div>
+    </div>
+
+    <div class="result-card" id="cam-result" style="display:none">
+      <div class="result-header">
+        <span class="result-icon">✅</span>
+        <span class="result-title">PDF Siap</span>
+      </div>
+      <div class="result-stats">
+        <div class="stat-box"><div class="stat-val" id="cam-page-total">-</div><div class="stat-lbl">Halaman</div></div>
+        <div class="stat-box"><div class="stat-val" id="cam-result-size">-</div><div class="stat-lbl">Ukuran PDF</div></div>
+        <div class="stat-box"><div class="stat-val" id="cam-orig-size">-</div><div class="stat-lbl">Ukuran Asli</div></div>
+      </div>
+      <button class="btn-download" id="cam-dl-btn" onclick="downloadFile('camera')">⬇ Download PDF</button>
+      <div class="ttl-notice">File otomatis terhapus dalam <span id="ttl-countdown-cam">15:00</span></div>
+    </div>
+
+    <div class="result-card error" id="cam-error" style="display:none">
+      <div class="result-header"><span class="result-icon">❌</span><span class="result-title">Gagal</span></div>
+      <div class="error-msg" id="cam-error-msg"></div>
+    </div>
+  </div>`;
+
+  var closing = container.querySelector('#panel-convert');
+  if (closing) {
+    closing.insertAdjacentHTML('afterend', panelHtml);
+  } else {
+    container.insertAdjacentHTML('beforeend', panelHtml);
+  }
+
+  if (!(window.isSecureContext)) {
+    document.getElementById('cam-https-warning').style.display = 'block';
+    document.getElementById('cam-start-btn').disabled = true;
+  }
+})();
+
+// ─── Camera State ─────────────────────────────────────────
+var camStream   = null;
+var camPages    = [];
+var camFacing   = 'environment';
+var cameraResult = null;
+
+async function startCamera() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: camFacing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    document.getElementById('cam-video').srcObject = camStream;
+    document.getElementById('cam-start-wrap').style.display = 'none';
+    document.getElementById('cam-live-wrap').style.display = 'block';
+  } catch (e) {
+    document.getElementById('cam-error-msg').textContent = 'Tidak bisa akses kamera: ' + e.message;
+    document.getElementById('cam-error').style.display = 'block';
+  }
+}
+
+function stopCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+  }
+  document.getElementById('cam-live-wrap').style.display = 'none';
+  document.getElementById('cam-start-wrap').style.display = 'block';
+}
+
+async function switchCamera() {
+  camFacing = camFacing === 'environment' ? 'user' : 'environment';
+  stopCamera();
+  await startCamera();
+}
+
+function capturePage() {
+  var video  = document.getElementById('cam-video');
+  var canvas = document.getElementById('cam-canvas');
+  canvas.width  = video.videoWidth;
+  canvas.height = video.videoHeight;
+  var ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  var captureBtn = document.getElementById('cam-capture-btn');
+  captureBtn.disabled = true;
+  captureBtn.textContent = '🔍 Meluruskan...';
+
+  canvas.toBlob(async function(rawBlob) {
+    var mode = document.getElementById('cam-scan-mode').value;
+    var finalBlob = rawBlob;
+
+    try {
+      var fd = new FormData();
+      fd.append('file', rawBlob, 'raw.jpg');
+      fd.append('mode', mode);
+      var resp = await fetch('/api/convert/scan-enhance', { method: 'POST', body: fd });
+      if (resp.ok) {
+        finalBlob = await resp.blob();
+      }
+      // Kalau gagal, tetap lanjut pakai foto asli (fail-safe, jangan blokir user)
+    } catch (e) {
+      // Koneksi gagal ke scan-enhance → pakai foto asli
+    }
+
+    captureBtn.disabled = false;
+    captureBtn.textContent = '📸 Ambil Foto';
+
+    var url = URL.createObjectURL(finalBlob);
+    camPages.push({ blob: finalBlob, url: url });
+
+    var isMulti = document.getElementById('cam-multi-toggle').checked;
+    if (isMulti) {
+      renderThumbs();
+    } else {
+      generateCameraPdf();
+    }
+  }, 'image/jpeg', 0.95);
+}
+
+function resetPagesKeepResult() {
+  camPages.forEach(function(p) { URL.revokeObjectURL(p.url); });
+  camPages = [];
+  document.getElementById('cam-thumbs').innerHTML = '';
+  document.getElementById('cam-page-count').textContent = '0';
+  document.getElementById('cam-pages-wrap').style.display = 'none';
+}
+
+function renderThumbs() {
+  var wrap = document.getElementById('cam-thumbs');
+  wrap.innerHTML = '';
+  camPages.forEach(function(p, i) {
+    var el = document.createElement('div');
+    el.style.cssText = 'position:relative; width:70px; height:90px; border-radius:6px; overflow:hidden; border:1px solid var(--border)';
+    el.innerHTML = '<img src="' + p.url + '" style="width:100%; height:100%; object-fit:cover">' +
+      '<span style="position:absolute; top:2px; left:2px; background:rgba(0,0,0,.6); color:#fff; font-size:10px; padding:1px 5px; border-radius:4px">' + (i+1) + '</span>' +
+      '<span onclick="removePage(' + i + ')" style="position:absolute; top:2px; right:2px; background:var(--error); color:#fff; font-size:11px; width:16px; height:16px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer">×</span>';
+    wrap.appendChild(el);
+  });
+  document.getElementById('cam-page-count').textContent = camPages.length;
+  document.getElementById('cam-pages-wrap').style.display = camPages.length ? 'block' : 'none';
+  document.getElementById('cam-result').style.display = 'none';
+  document.getElementById('cam-error').style.display = 'none';
+}
+
+function removePage(i) {
+  URL.revokeObjectURL(camPages[i].url);
+  camPages.splice(i, 1);
+  renderThumbs();
+}
+
+function clearCameraPages() {
+  camPages.forEach(p => URL.revokeObjectURL(p.url));
+  camPages = [];
+  renderThumbs();
+}
+
+async function generateCameraPdf() {
+  if (!camPages.length) return;
+
+  document.getElementById('cam-result').style.display = 'none';
+  document.getElementById('cam-error').style.display = 'none';
+  document.getElementById('cam-progress').style.display = 'block';
+  document.getElementById('cam-generate-btn').disabled = true;
+  var captureBtn = document.getElementById('cam-capture-btn');
+  if (captureBtn) captureBtn.disabled = true;
+
+  var fd = new FormData();
+  camPages.forEach(function(p, i) {
+    fd.append('files', p.blob, 'scan_page_' + (i+1) + '.jpg');
+  });
+
+  try {
+    animateProgress('cam-progress-fill');
+    var resp = await fetch('/api/convert/to-pdf', { method: 'POST', body: fd });
+    var data = await resp.json();
+    document.getElementById('cam-progress').style.display = 'none';
+    document.getElementById('cam-generate-btn').disabled = false;
+    if (captureBtn) captureBtn.disabled = false;
+
+    if (!resp.ok) {
+      document.getElementById('cam-error-msg').textContent = data.detail || 'Error tidak diketahui';
+      document.getElementById('cam-error').style.display = 'block';
+      return;
+    }
+
+    cameraResult = data;
+    document.getElementById('cam-page-total').textContent  = camPages.length + ' hal';
+    document.getElementById('cam-result-size').textContent = formatBytes(data.result_bytes);
+    document.getElementById('cam-orig-size').textContent   = formatBytes(data.original_bytes);
+    document.getElementById('cam-result').style.display    = 'block';
+    resetPagesKeepResult();
+    startTTLCam();
+
+  } catch (e) {
+    document.getElementById('cam-progress').style.display = 'none';
+    document.getElementById('cam-generate-btn').disabled = false;
+    if (captureBtn) captureBtn.disabled = false;
+    document.getElementById('cam-error-msg').textContent = 'Koneksi gagal: ' + e.message;
+    document.getElementById('cam-error').style.display = 'block';
+  }
+}
+
+function startTTLCam() {
+  var secs = 15 * 60;
+  var id = 'ttl-countdown-cam';
+  var t = setInterval(function() {
+    secs--;
+    if (secs <= 0) { clearInterval(t); document.getElementById(id).textContent = 'Expired'; return; }
+    var m = String(Math.floor(secs/60)).padStart(2,'0');
+    var s = String(secs%60).padStart(2,'0');
+    document.getElementById(id).textContent = m+':'+s;
+  }, 1000);
+}
+
+var _origDownload2 = downloadFile;
+downloadFile = function(type) {
+  if (type === 'camera') {
+    if (!cameraResult) return;
+    var url = cameraResult.download_url + '?delete_after=true';
+    var a = document.createElement('a');
+    a.href = url; a.download = cameraResult.filename; a.click();
+    return;
+  }
+  _origDownload2(type);
+};
+</script>
